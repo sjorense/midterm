@@ -42,6 +42,17 @@ def test_load_malformed_file(calculator):
         calculator.load_history()
 
 
+def test_load_malformed_values(calculator):
+    calculator.config.history_file.parent.mkdir(parents=True, exist_ok=True)
+    calculator.config.history_file.write_text(
+        "operation,operand1,operand2,result,timestamp\n"
+        "add,not-a-number,2,3,not-a-timestamp\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(PersistenceError, match="Could not load"):
+        calculator.load_history()
+
+
 def test_save_failure(calculator, monkeypatch):
     monkeypatch.setattr(pd.DataFrame, "to_csv", lambda *args, **kwargs: (_ for _ in ()).throw(OSError("disk")))
     with pytest.raises(PersistenceError, match="disk"):

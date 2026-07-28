@@ -45,7 +45,10 @@ class Power(Operation):
     name, description = "power", "Raise the first number to the second"
     def execute(self, a, b):
         try:
-            return a.__pow__(b)
+            result = a.__pow__(b)
+            if not result.is_finite():
+                raise InvalidOperation
+            return result
         except (InvalidOperation, ValueError, OverflowError) as exc:
             raise OperationError("Invalid power operation") from exc
 
@@ -100,6 +103,13 @@ class OperationFactory:
             Modulus, IntegerDivision, Percentage, AbsoluteDifference,
         )
     }
+
+    @classmethod
+    def register_operation(cls, operation: type[Operation]) -> None:
+        """Register an operation so the Factory and help menu discover it."""
+        if not operation.name or not operation.description:
+            raise OperationError("Registered operations require a name and description")
+        cls._operations[operation.name] = operation
 
     @classmethod
     def create_operation(cls, name: str) -> Operation:

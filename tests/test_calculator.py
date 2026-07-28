@@ -4,7 +4,7 @@ import pytest
 
 from app.exceptions import OperationError, ValidationError
 from app.history import AutoSaveObserver, LoggingObserver
-from app.operations import Addition
+from app.operations import Addition, Operation
 
 
 def test_calculate_history_undo_redo(calculator):
@@ -33,6 +33,19 @@ def test_strategy_and_clear(calculator):
     calculator.clear_history()
     assert not calculator.history
     assert calculator.undo()
+
+
+def test_arithmetic_failure_is_wrapped(calculator):
+    class FailingOperation(Operation):
+        name = "failing"
+        description = "Always fails"
+
+        def execute(self, a, b):
+            raise ArithmeticError("numeric failure")
+
+    calculator.set_operation(FailingOperation())
+    with pytest.raises(OperationError, match="Calculation failed"):
+        calculator.perform_operation(1, 2)
 
 
 @pytest.mark.parametrize("value", ["abc", "NaN", "Infinity", "1000000000001"])

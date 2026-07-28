@@ -29,14 +29,22 @@ class Calculator:
         self.observers: list[HistoryObserver] = []
         self.add_observer(LoggingObserver())
         self.add_observer(AutoSaveObserver(self))
+        self.logger.info(
+            "Calculator initialized: precision=%s, max_history=%s, auto_save=%s",
+            self.config.precision,
+            self.config.max_history_size,
+            self.config.auto_save,
+        )
 
     def add_observer(self, observer: HistoryObserver) -> None:
         if observer not in self.observers:
             self.observers.append(observer)
+            self.logger.info("Observer registered: %s", observer.__class__.__name__)
 
     def remove_observer(self, observer: HistoryObserver) -> None:
         if observer in self.observers:
             self.observers.remove(observer)
+            self.logger.info("Observer removed: %s", observer.__class__.__name__)
 
     def set_operation(self, operation: Operation) -> None:
         self._operation = operation
@@ -69,22 +77,27 @@ class Calculator:
 
     def undo(self) -> bool:
         if not self._undo:
+            self.logger.warning("Undo requested with an empty undo stack")
             return False
         self._redo.append(CalculatorMemento.capture(self.history))
         self.history = self._undo.pop().restore()
+        self.logger.info("Undo completed; history size=%s", len(self.history))
         return True
 
     def redo(self) -> bool:
         if not self._redo:
+            self.logger.warning("Redo requested with an empty redo stack")
             return False
         self._undo.append(CalculatorMemento.capture(self.history))
         self.history = self._redo.pop().restore()
+        self.logger.info("Redo completed; history size=%s", len(self.history))
         return True
 
     def clear_history(self) -> None:
         self._undo.append(CalculatorMemento.capture(self.history))
         self._redo.clear()
         self.history.clear()
+        self.logger.info("Calculation history cleared")
 
     def show_history(self) -> list[Calculation]:
         return list(self.history)
@@ -99,12 +112,16 @@ class Calculator:
                 index=False,
                 encoding=self.config.default_encoding,
             )
+            self.logger.info(
+                "Saved %s calculation(s) to %s", len(self.history), self.config.history_file
+            )
         except (OSError, ValueError, pd.errors.ParserError) as exc:
             self.logger.error("Could not save history: %s", exc)
             raise PersistenceError(f"Could not save history: {exc}") from exc
 
     def load_history(self) -> int:
         if not self.config.history_file.exists():
+            self.logger.warning("History file does not exist: %s", self.config.history_file)
             return 0
         try:
             frame = pd.read_csv(
@@ -117,7 +134,19 @@ class Calculator:
             self.history = loaded[-self.config.max_history_size:]
             self._undo.clear()
             self._redo.clear()
+            self.logger.info(
+                "Loaded %s calculation(s) from %s",
+                len(self.history),
+                self.config.history_file,
+            )
             return len(self.history)
-        except (OSError, ValueError, KeyError, pd.errors.ParserError) as exc:
+        except (
+            OSError,
+            ValueError,
+            TypeError,
+            KeyError,
+            InvalidOperation,
+            pd.errors.ParserError,
+        ) as exc:
             self.logger.error("Could not load history: %s", exc)
             raise PersistenceError(f"Could not load history: {exc}") from exc

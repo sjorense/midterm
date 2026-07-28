@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
+import codecs
 import os
 from pathlib import Path
 
@@ -11,7 +12,16 @@ from app.exceptions import ConfigurationError
 
 
 def _as_bool(value: str) -> bool:
-    return value.strip().lower() in {"1", "true", "yes", "on"}
+    normalized = value.strip().lower()
+    if normalized not in {"1", "true", "yes", "on", "0", "false", "no", "off"}:
+        raise ConfigurationError(f"Invalid boolean configuration value: {value}")
+    return normalized in {"1", "true", "yes", "on"}
+
+
+def _project_path(value: str | Path, base_dir: Path) -> Path:
+    """Resolve relative environment paths from the project directory."""
+    path = Path(value).expanduser()
+    return path.resolve() if path.is_absolute() else (base_dir / path).resolve()
 
 
 @dataclass
@@ -32,11 +42,19 @@ class CalculatorConfig:
     def __post_init__(self) -> None:
         self.base_dir = Path(self.base_dir).resolve()
         load_dotenv(self.base_dir / ".env", override=False)
-        self.log_dir = Path(os.getenv("CALCULATOR_LOG_DIR", self.base_dir / "logs"))
-        self.history_dir = Path(os.getenv("CALCULATOR_HISTORY_DIR", self.base_dir / "history"))
-        self.log_file = Path(os.getenv("CALCULATOR_LOG_FILE", self.log_dir / "calculator.log"))
-        self.history_file = Path(
-            os.getenv("CALCULATOR_HISTORY_FILE", self.history_dir / "calculator_history.csv")
+        self.log_dir = _project_path(
+            os.getenv("CALCULATOR_LOG_DIR", "logs"), self.base_dir
+        )
+        self.history_dir = _project_path(
+            os.getenv("CALCULATOR_HISTORY_DIR", "history"), self.base_dir
+        )
+        self.log_file = _project_path(
+            os.getenv("CALCULATOR_LOG_FILE", self.log_dir / "calculator.log"),
+            self.base_dir,
+        )
+        self.history_file = _project_path(
+            os.getenv("CALCULATOR_HISTORY_FILE", self.history_dir / "calculator_history.csv"),
+            self.base_dir,
         )
         try:
             self.max_history_size = int(os.getenv("CALCULATOR_MAX_HISTORY_SIZE", "100"))
@@ -57,3 +75,9 @@ class CalculatorConfig:
             raise ConfigurationError("CALCULATOR_MAX_INPUT_VALUE must be positive")
         if not self.default_encoding:
             raise ConfigurationError("CALCULATOR_DEFAULT_ENCODING cannot be empty")
+        try:
+            codecs.lookup(self.default_encoding)
+        except LookupError as exc:
+            raise ConfigurationError(
+                f"Unknown encoding: {self.default_encoding}"
+            ) from exc
