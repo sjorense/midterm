@@ -3,7 +3,7 @@ from decimal import Decimal
 import pytest
 
 from app.exceptions import OperationError
-from app.operations import OperationFactory
+from app.operations import Operation, OperationFactory
 
 
 @pytest.mark.parametrize(("name", "a", "b", "expected"), [
@@ -32,6 +32,23 @@ def test_operation_errors(name, a, b):
 def test_unknown_operation():
     with pytest.raises(OperationError, match="Unknown"):
         OperationFactory.create_operation("nope")
+
+
+def test_invalid_power():
+    with pytest.raises(OperationError, match="Invalid power"):
+        OperationFactory.create_operation("power").execute(Decimal("0"), Decimal("-1"))
+
+
+def test_rejects_incomplete_operation_registration():
+    class IncompleteOperation(Operation):
+        name = ""
+        description = ""
+
+        def execute(self, a, b):
+            return a
+
+    with pytest.raises(OperationError, match="require"):
+        OperationFactory.register_operation(IncompleteOperation)
 
 
 def test_operation_discovery():
